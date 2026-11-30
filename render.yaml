@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: wingslog-attendance
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Kolkata
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: wingslog-db
+          property: connectionString
+
+databases:
+  - name: wingslog-db
+    plan: free
