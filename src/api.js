@@ -98,10 +98,4 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-
-  seedSampleWeek: (weekStarting) =>
-    request('/api/seed-sample', {
-      method: 'POST',
-      body: JSON.stringify({ weekStarting }),
-    }),
 };

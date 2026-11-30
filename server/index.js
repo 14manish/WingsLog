@@ -263,12 +263,6 @@ export async function createApp(dbOptions = {}) {
     res.json({ settings });
   });
 
-  // Optional sample week loader
-  app.post('/api/seed-sample', requireAuth, async (req, res) => {
-    const result = await db.seedSampleWeek(req.body?.weekStarting || getTodayLocalISO());
-    res.json(result);
-  });
-
   // Serve built frontend in production
   const distDir = path.join(rootDir, 'dist');
   if (fs.existsSync(distDir)) {

@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Database, KeyRound, Save } from 'lucide-react';
+import { KeyRound, Save } from 'lucide-react';
 import { api } from '../api.js';
-import { getTodayISO } from '../utils/date.js';
 
 export default function SettingsView({ settings, onSettingsUpdated, onPasswordChanged }) {
   const [officeStartTime, setOfficeStartTime] = useState(settings.officeStartTime || '09:30');
@@ -17,7 +16,6 @@ export default function SettingsView({ settings, onSettingsUpdated, onPasswordCh
   const [newPassword, setNewPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
-  const [seeding, setSeeding] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   async function handleSaveSettings(e) {
@@ -53,22 +51,6 @@ export default function SettingsView({ settings, onSettingsUpdated, onPasswordCh
       setFeedback({ type: 'error', message: err.message });
     } finally {
       setSavingPassword(false);
-    }
-  }
-
-  async function handleSeedSample() {
-    setFeedback({ type: '', message: '' });
-    setSeeding(true);
-    try {
-      const res = await api.seedSampleWeek(getTodayISO());
-      setFeedback({
-        type: 'success',
-        message: `Loaded ${res.inserted} sample attendance entries for the week starting ${res.monday}.`,
-      });
-    } catch (err) {
-      setFeedback({ type: 'error', message: err.message });
-    } finally {
-      setSeeding(false);
     }
   }
 
@@ -191,26 +173,6 @@ export default function SettingsView({ settings, onSettingsUpdated, onPasswordCh
             </button>
           </div>
         </form>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Demo / Sample Data</h2>
-            <p className="card-subtitle">
-              Optionally populate this week with realistic sample logs across all 8 employees to preview reports.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleSeedSample}
-            disabled={seeding}
-          >
-            <Database size={15} />
-            {seeding ? 'Loading...' : 'Load Sample Week'}
-          </button>
-        </div>
       </div>
     </div>
   );

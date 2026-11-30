@@ -4,8 +4,6 @@ import pg from 'pg';
 import { hashPassword, verifyPassword } from './auth.js';
 import {
   calculateHoursWorked,
-  getMondayOfWeek,
-  addDays,
   VALID_STATUSES,
 } from './calculations.js';
 
@@ -466,60 +464,6 @@ export async function createDatabase(options = {}) {
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
         ['isDefaultPassword', 'false']
       );
-    },
-
-    async seedSampleWeek(weekStartInput) {
-      const monday = getMondayOfWeek(weekStartInput);
-      const employees = await this.listEmployees();
-      const tasks = [
-        'API endpoints review & database schema testing',
-        'CAD assembly validation & vendor drawing updates',
-        'PCB schematic verification & component BOM check',
-        'Firmware debugging & sensor calibration tests',
-        'Power supply testing & documentation update',
-        'Prototype soldering & continuity diagnostics',
-        'Thermal stress analysis & BOM cost optimization',
-        'QGIS layer digitization & parcel boundary QA',
-      ];
-      let inserted = 0;
-      for (let i = 0; i < employees.length; i++) {
-        const emp = employees[i];
-        for (let d = 0; d < 5; d++) {
-          const date = addDays(monday, d);
-          let status = 'Present';
-          let inTime = i % 3 === 0 && d === 2 ? '09:48' : '09:15';
-          let outTime = '17:35';
-          let workDone = tasks[i % tasks.length];
-
-          if (i === 2 && d === 3) {
-            status = 'Half Day';
-            inTime = '09:20';
-            outTime = '13:30';
-            workDone = 'Morning testing & half-day leave';
-          } else if (i === 5 && d === 4) {
-            status = 'Leave';
-            inTime = null;
-            outTime = null;
-            workDone = 'Approved personal leave';
-          } else if (i === 6 && d === 1) {
-            status = 'Absent';
-            inTime = null;
-            outTime = null;
-            workDone = '';
-          }
-
-          await this.upsertLog({
-            employeeId: emp.id,
-            logDate: date,
-            inTime,
-            outTime,
-            status,
-            workDone,
-          });
-          inserted += 1;
-        }
-      }
-      return { monday, inserted };
     },
   };
 }

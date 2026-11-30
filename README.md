@@ -39,6 +39,6 @@ npm run dev
 ### Option 2: Railway / Any Node Host + Neon Postgres
 1. Create a free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com) and copy its `DATABASE_URL`.
 2. Deploy this repo on Railway / Render / VPS with:
-   - **Build Command**: `npm install && npm run build`
+   - **Build Command**: `npm install --include=dev && npm run build`
    - **Start Command**: `npm start`
    - **Environment Variables**: `NODE_ENV=production`, `DATABASE_URL=<your-postgres-url>`, `SESSION_SECRET=<random-string>`, `ADMIN_PASSWORD=<your-passcode>`
