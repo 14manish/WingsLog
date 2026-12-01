@@ -151,13 +151,15 @@ export default function LoginView({ isDefaultPassword, onSuccess }) {
               onChange={(e) => setPassword(e.target.value)}
               placeholder={
                 mode === 'employee'
-                  ? `Enter passcode (default: ${selectedEmp ? selectedEmp.employeeCode.toLowerCase() : 'e001'})`
+                  ? selectedEmp && !selectedEmp.hasCustomPassword
+                    ? `Enter passcode (default: ${selectedEmp.employeeCode.toLowerCase()})`
+                    : 'Enter your personal passcode'
                   : 'Enter manager passcode'
               }
               autoFocus
               required
             />
-            {mode === 'employee' && selectedEmp && (
+            {mode === 'employee' && selectedEmp && !selectedEmp.hasCustomPassword && (
               <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
                 First time? Default passcode is <code>{selectedEmp.employeeCode.toLowerCase()}</code> (you can change it after signing in).
               </span>

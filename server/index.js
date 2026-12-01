@@ -46,6 +46,7 @@ export async function createApp(dbOptions = {}) {
         employeeCode: e.employeeCode,
         name: e.name,
         department: e.department,
+        hasCustomPassword: Boolean(e.hasCustomPassword),
       })),
     });
   });

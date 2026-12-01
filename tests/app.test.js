@@ -354,6 +354,12 @@ test('API integration: employee passcode login, isolation, and tasks to complete
     const newPassData = await newPassOk.json();
     assert.equal(newPassData.isDefaultPassword, false);
 
+    // Public login list reflects that emp1 now has a custom password
+    const listAfterRes = await fetch(`${baseUrl}/api/auth/employees`);
+    const { employees: publicAfter } = await listAfterRes.json();
+    assert.equal(publicAfter.find((e) => e.id === emp1.id).hasCustomPassword, true);
+    assert.equal(publicAfter.find((e) => e.id === emp2.id).hasCustomPassword, false);
+
     // Weekly review includes employee's tasks
     const revRes = await fetch(
       `${baseUrl}/api/weekly-review?weekStarting=2026-11-30`,

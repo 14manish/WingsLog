@@ -674,7 +674,13 @@ export default function EmployeePortalView({
               <div>
                 <h2 className="card-title">Change My Passcode</h2>
                 <p className="card-subtitle">
-                  Default passcode is <code>{employee.employeeCode.toLowerCase()}</code> unless changed by your manager.
+                  {isDefaultPassword ? (
+                    <>
+                      Your current default passcode is <code>{employee.employeeCode.toLowerCase()}</code>.
+                    </>
+                  ) : (
+                    'Enter your current passcode and choose a new personal passcode.'
+                  )}
                 </p>
               </div>
               <button type="button" className="btn btn-ghost" onClick={() => setPwdModalOpen(false)}>
