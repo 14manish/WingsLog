@@ -46,7 +46,7 @@ export default function SettingsView({ settings, onSettingsUpdated, onPasswordCh
       setCurrentPassword('');
       setNewPassword('');
       onPasswordChanged();
-      setFeedback({ type: 'success', message: 'Manager passcode updated.' });
+      setFeedback({ type: 'success', message: 'Admin passcode updated.' });
     } catch (err) {
       setFeedback({ type: 'error', message: err.message });
     } finally {
@@ -134,9 +134,9 @@ export default function SettingsView({ settings, onSettingsUpdated, onPasswordCh
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">Manager Portal Passcode</h2>
+            <h2 className="card-title">Admin Portal Passcode</h2>
             <p className="card-subtitle">
-              Protect your hosted portal so only authorized managers can view or edit records.
+              Protect your hosted portal so only authorized admins can view or edit records.
             </p>
           </div>
         </div>

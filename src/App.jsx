@@ -197,7 +197,7 @@ export default function App() {
             {authState.isDefaultPassword && !dismissPwdAlert && (
               <div className="alert alert-warning no-print">
                 <div>
-                  <strong>Security tip:</strong> You are using the default manager passcode (<code>admin123</code>).{' '}
+                  <strong>Security tip:</strong> You are using the default admin passcode (<code>admin123</code>).{' '}
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"

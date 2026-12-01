@@ -102,14 +102,14 @@ export default function LoginView({ isDefaultPassword, onSuccess }) {
             }}
           >
             <ShieldCheck size={15} />
-            Manager Login
+            Admin Login
           </button>
         </div>
 
         {mode === 'manager' && isDefaultPassword && (
           <div className="alert alert-warning" style={{ marginBottom: 16 }}>
             <div>
-              <strong>First-time setup:</strong> Default manager passcode is{' '}
+              <strong>First-time setup:</strong> Default admin passcode is{' '}
               <code>admin123</code>.
             </div>
           </div>
@@ -141,7 +141,7 @@ export default function LoginView({ isDefaultPassword, onSuccess }) {
 
           <div className="field-group">
             <label className="field-label" htmlFor="login-password">
-              {mode === 'employee' ? 'Your Personal Passcode' : 'Manager Passcode'}
+              {mode === 'employee' ? 'Your Personal Passcode' : 'Admin Passcode'}
             </label>
             <input
               id="login-password"
@@ -154,7 +154,7 @@ export default function LoginView({ isDefaultPassword, onSuccess }) {
                   ? selectedEmp && !selectedEmp.hasCustomPassword
                     ? `Enter passcode (default: ${selectedEmp.employeeCode.toLowerCase()})`
                     : 'Enter your personal passcode'
-                  : 'Enter manager passcode'
+                  : 'Enter admin passcode'
               }
               autoFocus
               required
@@ -172,7 +172,7 @@ export default function LoginView({ isDefaultPassword, onSuccess }) {
               ? 'Signing in...'
               : mode === 'employee'
               ? 'Open My WingsLog'
-              : 'Sign In as Manager'}
+              : 'Sign In as Admin'}
           </button>
         </form>
       </div>
