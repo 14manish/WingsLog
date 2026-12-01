@@ -10,6 +10,7 @@ import {
 import { api } from './api.js';
 import { getMondayOfWeek, getTodayISO } from './utils/date.js';
 import DailyLogView from './components/DailyLogView.jsx';
+import EmployeePortalView from './components/EmployeePortalView.jsx';
 import EmployeesView from './components/EmployeesView.jsx';
 import LoginView from './components/LoginView.jsx';
 import SettingsView from './components/SettingsView.jsx';
@@ -28,6 +29,8 @@ export default function App() {
   const [authState, setAuthState] = useState({
     loading: true,
     authenticated: false,
+    role: null,
+    employee: null,
     authDisabled: false,
     isDefaultPassword: false,
   });
@@ -43,7 +46,12 @@ export default function App() {
   const [weekStarting, setWeekStarting] = useState(() => getMondayOfWeek(getTodayISO()));
   const [dismissPwdAlert, setDismissPwdAlert] = useState(false);
 
-  const loadBootstrapData = useCallback(async () => {
+  const loadBootstrapData = useCallback(async (role) => {
+    if (role === 'employee') {
+      const settingsRes = await api.getSettings();
+      setSettings(settingsRes.settings);
+      return;
+    }
     const [empActiveRes, empAllRes, settingsRes] = await Promise.all([
       api.listEmployees(false),
       api.listEmployees(true),
@@ -65,11 +73,13 @@ export default function App() {
         setAuthState({
           loading: false,
           authenticated: me.authenticated,
+          role: me.role || null,
+          employee: me.employee || null,
           authDisabled: me.authDisabled,
           isDefaultPassword: me.isDefaultPassword,
         });
         if (me.authenticated) {
-          await loadBootstrapData();
+          await loadBootstrapData(me.role);
         }
       } catch {
         setAuthState((prev) => ({ ...prev, loading: false }));
@@ -81,14 +91,24 @@ export default function App() {
     setAuthState((prev) => ({
       ...prev,
       authenticated: true,
+      role: res.role,
+      employee: res.employee || null,
       isDefaultPassword: res.isDefaultPassword,
     }));
-    await loadBootstrapData();
+    await loadBootstrapData(res.role);
   }
 
   async function handleLogout() {
     await api.logout();
-    setAuthState((prev) => ({ ...prev, authenticated: false }));
+    setEmployees([]);
+    setAllEmployees([]);
+    setSelectedEmployeeId(null);
+    setAuthState((prev) => ({
+      ...prev,
+      authenticated: false,
+      role: null,
+      employee: null,
+    }));
   }
 
   if (authState.loading) {
@@ -108,6 +128,8 @@ export default function App() {
     );
   }
 
+  const isEmployee = authState.role === 'employee';
+
   return (
     <div className="app-shell">
       <header className="topbar no-print">
@@ -121,22 +143,30 @@ export default function App() {
             <span>WingsLog</span>
           </div>
 
-          <nav className="nav-tabs" aria-label="Primary navigation">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(tab.id)}
-                >
-                  <Icon size={16} />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
+          {!isEmployee ? (
+            <nav className="nav-tabs" aria-label="Primary navigation">
+              {TABS.map((tab) => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
+                    onClick={() => setActiveTab(tab.id)}
+                  >
+                    <Icon size={16} />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
+          ) : (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 500 }}>
+              <span className="badge badge-indigo">
+                {authState.employee?.employeeCode} · {authState.employee?.name}
+              </span>
+            </div>
+          )}
 
           {!authState.authDisabled && (
             <button
@@ -153,89 +183,104 @@ export default function App() {
       </header>
 
       <main className="main-content">
-        {authState.isDefaultPassword && !dismissPwdAlert && (
-          <div className="alert alert-warning no-print">
-            <div>
-              <strong>Security tip:</strong> You are using the default manager passcode (<code>admin123</code>).{' '}
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: '2px 6px', textDecoration: 'underline', color: 'inherit' }}
-                onClick={() => setActiveTab('settings')}
-              >
-                Change it in Settings
-              </button>{' '}
-              before sharing this portal online.
-            </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setDismissPwdAlert(true)}
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {activeTab === 'weekly' && (
-          <WeeklyReviewView
-            employees={allEmployees}
-            selectedEmployeeId={selectedEmployeeId}
-            onSelectEmployee={setSelectedEmployeeId}
-            weekStarting={weekStarting}
-            onChangeWeek={setWeekStarting}
-          />
-        )}
-
-        {activeTab === 'daily' && (
-          <DailyLogView employees={employees} settings={settings} />
-        )}
-
-        {activeTab === 'team' && (
-          <TeamOverviewView
-            weekStarting={weekStarting}
-            onChangeWeek={setWeekStarting}
-            onOpenEmployeeReview={(empId) => {
-              setSelectedEmployeeId(empId);
-              setActiveTab('weekly');
-            }}
-          />
-        )}
-
-        {activeTab === 'employees' && (
-          <EmployeesView
-            employees={allEmployees}
-            onRefresh={loadBootstrapData}
-          />
-        )}
-
-        {activeTab === 'settings' && (
-          <SettingsView
+        {isEmployee && authState.employee ? (
+          <EmployeePortalView
+            employee={authState.employee}
             settings={settings}
-            onSettingsUpdated={(next) => setSettings(next)}
+            isDefaultPassword={authState.isDefaultPassword}
             onPasswordChanged={() =>
               setAuthState((prev) => ({ ...prev, isDefaultPassword: false }))
             }
           />
+        ) : (
+          <>
+            {authState.isDefaultPassword && !dismissPwdAlert && (
+              <div className="alert alert-warning no-print">
+                <div>
+                  <strong>Security tip:</strong> You are using the default manager passcode (<code>admin123</code>).{' '}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ padding: '2px 6px', textDecoration: 'underline', color: 'inherit' }}
+                    onClick={() => setActiveTab('settings')}
+                  >
+                    Change it in Settings
+                  </button>{' '}
+                  before sharing this portal online.
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setDismissPwdAlert(true)}
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {activeTab === 'weekly' && (
+              <WeeklyReviewView
+                employees={allEmployees}
+                selectedEmployeeId={selectedEmployeeId}
+                onSelectEmployee={setSelectedEmployeeId}
+                weekStarting={weekStarting}
+                onChangeWeek={setWeekStarting}
+              />
+            )}
+
+            {activeTab === 'daily' && (
+              <DailyLogView employees={employees} settings={settings} />
+            )}
+
+            {activeTab === 'team' && (
+              <TeamOverviewView
+                weekStarting={weekStarting}
+                onChangeWeek={setWeekStarting}
+                onOpenEmployeeReview={(empId) => {
+                  setSelectedEmployeeId(empId);
+                  setActiveTab('weekly');
+                }}
+              />
+            )}
+
+            {activeTab === 'employees' && (
+              <EmployeesView
+                employees={allEmployees}
+                onRefresh={() => loadBootstrapData('manager')}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsView
+                settings={settings}
+                onSettingsUpdated={(next) => setSettings(next)}
+                onPasswordChanged={() =>
+                  setAuthState((prev) => ({ ...prev, isDefaultPassword: false }))
+                }
+              />
+            )}
+          </>
         )}
       </main>
 
-      <nav className="mobile-bottom-nav no-print" aria-label="Mobile navigation">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={`mobile-nav-btn ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <Icon size={18} />
-              <span>{tab.short}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {!isEmployee && (
+        <nav className="mobile-bottom-nav no-print" aria-label="Mobile navigation">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className={`mobile-nav-btn ${activeTab === tab.id ? 'active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <Icon size={18} />
+                <span>{tab.short}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

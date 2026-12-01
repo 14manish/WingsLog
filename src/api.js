@@ -18,11 +18,17 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  getLoginEmployees: () => request('/api/auth/employees'),
   getAuthMe: () => request('/api/auth/me'),
   login: (password) =>
     request('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ password }),
+    }),
+  employeeLogin: (employeeId, password) =>
+    request('/api/auth/employee-login', {
+      method: 'POST',
+      body: JSON.stringify({ employeeId, password }),
     }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   changePassword: (currentPassword, newPassword) =>
@@ -42,6 +48,11 @@ export const api = {
     request(`/api/employees/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    }),
+  setEmployeePassword: (id, password) =>
+    request(`/api/employees/${id}/password`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
     }),
   deleteEmployee: (id) =>
     request(`/api/employees/${id}`, {
@@ -77,6 +88,28 @@ export const api = {
     }),
   deleteLog: (id) =>
     request(`/api/logs/${id}`, {
+      method: 'DELETE',
+    }),
+
+  listTasks: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    }
+    return request(`/api/tasks?${qs.toString()}`);
+  },
+  createTask: (payload) =>
+    request('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateTask: (id, payload) =>
+    request(`/api/tasks/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteTask: (id) =>
+    request(`/api/tasks/${id}`, {
       method: 'DELETE',
     }),
 

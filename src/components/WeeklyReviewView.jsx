@@ -3,14 +3,17 @@ import {
   AlertTriangle,
   Award,
   Calendar,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Clock,
   Download,
   Edit3,
   Plus,
   Printer,
   TrendingUp,
+  Users,
 } from 'lucide-react';
 import { api } from '../api.js';
 import {
@@ -24,6 +27,7 @@ import {
   statusBadgeClass,
 } from '../utils/date.js';
 import LogEntryModal from './LogEntryModal.jsx';
+import AllEmployeesPrintModal from './AllEmployeesPrintModal.jsx';
 
 export default function WeeklyReviewView({
   employees,
@@ -31,11 +35,13 @@ export default function WeeklyReviewView({
   onSelectEmployee,
   weekStarting,
   onChangeWeek,
+  lockedEmployee = null,
 }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalState, setModalState] = useState({ open: false, initialData: null });
+  const [printAllOpen, setPrintAllOpen] = useState(false);
 
   const loadReview = useCallback(async () => {
     if (!selectedEmployeeId) {
@@ -93,30 +99,35 @@ export default function WeeklyReviewView({
 
   const summary = data?.summary;
   const settings = data?.settings;
+  const tasks = data?.tasks || [];
+  const completedTasksCount = tasks.filter((t) => t.completed).length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Controls Bar */}
-      <div className="card no-print">
-        <div className="card-body controls-bar" style={{ justifyContent: 'space-between' }}>
-          <div className="controls-bar" style={{ flex: 1 }}>
-            <div className="field-group" style={{ minWidth: 230, flex: '1 1 230px', maxWidth: 320 }}>
-              <label className="field-label" htmlFor="weekly-employee-select">
-                Select Employee
-              </label>
-              <select
-                id="weekly-employee-select"
-                className="select"
-                value={selectedEmployeeId || ''}
-                onChange={(e) => onSelectEmployee(Number(e.target.value))}
-              >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.employeeCode} — {emp.name} ({emp.department || 'General'})
-                  </option>
-                ))}
-              </select>
-            </div>
+    <>
+      <div className={printAllOpen ? 'no-print' : ''} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {/* Controls Bar */}
+        <div className="card no-print">
+          <div className="card-body controls-bar" style={{ justifyContent: 'space-between' }}>
+            <div className="controls-bar" style={{ flex: 1 }}>
+              {!lockedEmployee && (
+                <div className="field-group" style={{ minWidth: 230, flex: '1 1 230px', maxWidth: 320 }}>
+                  <label className="field-label" htmlFor="weekly-employee-select">
+                    Select Employee
+                  </label>
+                  <select
+                    id="weekly-employee-select"
+                    className="select"
+                    value={selectedEmployeeId || ''}
+                    onChange={(e) => onSelectEmployee(Number(e.target.value))}
+                  >
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.employeeCode} — {emp.name} ({emp.department || 'General'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
             <div className="field-group" style={{ minWidth: 260 }}>
               <label className="field-label" htmlFor="weekly-monday-input">
@@ -168,6 +179,12 @@ export default function WeeklyReviewView({
               <Printer size={15} />
               Print Report
             </button>
+            {!lockedEmployee && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setPrintAllOpen(true)}>
+                <Users size={15} />
+                Print All Employees
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -400,6 +417,54 @@ export default function WeeklyReviewView({
               </div>
             </div>
           </div>
+
+          {tasks.length > 0 && (
+            <div className="card">
+              <div className="card-header">
+                <div>
+                  <h2 className="card-title">Weekly Tasks Planned & Completed</h2>
+                  <p className="card-subtitle tabular">
+                    {completedTasksCount} of {tasks.length} tasks completed ({Math.round((completedTasksCount / tasks.length) * 100)}%)
+                  </p>
+                </div>
+              </div>
+              <div className="card-body" style={{ display: 'grid', gap: 8 }}>
+                {tasks.map((t) => (
+                  <div
+                    key={t.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '8px 12px',
+                      border: '1px solid var(--border)',
+                      borderRadius: 8,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {t.completed ? (
+                        <CheckCircle2 size={16} color="var(--emerald)" />
+                      ) : (
+                        <Circle size={16} color="var(--text-subtle)" />
+                      )}
+                      <span style={{ fontSize: 13.5, textDecoration: t.completed ? 'line-through' : 'none', color: t.completed ? 'var(--text-subtle)' : 'var(--text)' }}>
+                        {t.title}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="tabular" style={{ fontSize: 12, color: 'var(--text-subtle)' }}>
+                        {formatReadableDate(t.taskDate)}
+                      </span>
+                      <span className={`badge ${t.completed ? 'badge-green' : 'badge-amber'}`}>
+                        {t.completed ? 'Done' : 'Pending'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       ) : null}
 
@@ -410,6 +475,15 @@ export default function WeeklyReviewView({
         onClose={() => setModalState({ open: false, initialData: null })}
         onSaved={loadReview}
       />
-    </div>
+      </div>
+
+      {!lockedEmployee && (
+        <AllEmployeesPrintModal
+          open={printAllOpen}
+          weekStarting={weekStarting}
+          onClose={() => setPrintAllOpen(false)}
+        />
+      )}
+    </>
   );
 }

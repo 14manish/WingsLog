@@ -246,3 +246,126 @@ test('API integration: auth, seeded employees, check-in/out, weekly review, and 
     await db.close();
   }
 });
+
+test('API integration: employee passcode login, isolation, and tasks to complete', async () => {
+  const { app, db } = await createApp({
+    sqlitePath: ':memory:',
+    adminPassword: 'mgr-secret',
+  });
+  const { server, baseUrl } = await startTestServer(app);
+
+  try {
+    // Public login list shows 8 active employees
+    const listRes = await fetch(`${baseUrl}/api/auth/employees`);
+    assert.equal(listRes.status, 200);
+    const { employees: publicEmps } = await listRes.json();
+    assert.equal(publicEmps.length, 8);
+    const emp1 = publicEmps[0]; // E001 Manish Kumar Sharma
+    const emp2 = publicEmps[1]; // E002 Lokesh Gupta
+
+    // Wrong employee passcode rejected
+    const badEmpLogin = await fetch(`${baseUrl}/api/auth/employee-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ employeeId: emp1.id, password: 'wrong' }),
+    });
+    assert.equal(badEmpLogin.status, 401);
+
+    // Default employee passcode (lowercase employeeCode: e001) succeeds
+    const empLogin = await fetch(`${baseUrl}/api/auth/employee-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ employeeId: emp1.id, password: 'e001' }),
+    });
+    assert.equal(empLogin.status, 200);
+    const empLoginData = await empLogin.json();
+    assert.equal(empLoginData.role, 'employee');
+    assert.equal(empLoginData.isDefaultPassword, true);
+    const empCookie = empLogin.headers.get('set-cookie').split(';')[0];
+    const empHeaders = { 'Content-Type': 'application/json', Cookie: empCookie };
+
+    // Employee cannot access manager-only endpoints
+    const teamBlocked = await fetch(`${baseUrl}/api/team-weekly`, { headers: empHeaders });
+    assert.equal(teamBlocked.status, 403);
+    const empDirBlocked = await fetch(`${baseUrl}/api/employees`, { headers: empHeaders });
+    assert.equal(empDirBlocked.status, 403);
+
+    // Employee logs own check-in & work
+    const ownIn = await fetch(`${baseUrl}/api/logs/check-in`, {
+      method: 'POST',
+      headers: empHeaders,
+      body: JSON.stringify({
+        employeeId: emp2.id, // Attempted spoof should be ignored/forced to emp1
+        logDate: '2026-12-01',
+        time: '09:15',
+        workDone: 'Motor testing',
+      }),
+    });
+    assert.equal(ownIn.status, 200);
+    const { log: ownLog } = await ownIn.json();
+    assert.equal(ownLog.employeeId, emp1.id);
+
+    // Employee creates and completes tasks
+    const taskRes = await fetch(`${baseUrl}/api/tasks`, {
+      method: 'POST',
+      headers: empHeaders,
+      body: JSON.stringify({
+        taskDate: '2026-12-01',
+        title: 'Finish motor torque test',
+        priority: 'High',
+      }),
+    });
+    assert.equal(taskRes.status, 201);
+    const { task } = await taskRes.json();
+    assert.equal(task.completed, false);
+    assert.equal(task.employeeId, emp1.id);
+
+    const toggleRes = await fetch(`${baseUrl}/api/tasks/${task.id}`, {
+      method: 'PATCH',
+      headers: empHeaders,
+      body: JSON.stringify({ completed: true }),
+    });
+    assert.equal(toggleRes.status, 200);
+    const { task: updatedTask } = await toggleRes.json();
+    assert.equal(updatedTask.completed, true);
+
+    // Employee changes their own passcode
+    const pwdRes = await fetch(`${baseUrl}/api/auth/change-password`, {
+      method: 'POST',
+      headers: empHeaders,
+      body: JSON.stringify({ currentPassword: 'e001', newPassword: 'my-new-pass' }),
+    });
+    assert.equal(pwdRes.status, 200);
+
+    // Old default passcode no longer works; new passcode works
+    const oldPassFail = await fetch(`${baseUrl}/api/auth/employee-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ employeeId: emp1.id, password: 'e001' }),
+    });
+    assert.equal(oldPassFail.status, 401);
+
+    const newPassOk = await fetch(`${baseUrl}/api/auth/employee-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ employeeId: emp1.id, password: 'my-new-pass' }),
+    });
+    assert.equal(newPassOk.status, 200);
+    const newPassData = await newPassOk.json();
+    assert.equal(newPassData.isDefaultPassword, false);
+
+    // Weekly review includes employee's tasks
+    const revRes = await fetch(
+      `${baseUrl}/api/weekly-review?weekStarting=2026-11-30`,
+      { headers: empHeaders }
+    );
+    assert.equal(revRes.status, 200);
+    const revData = await revRes.json();
+    assert.equal(revData.employee.id, emp1.id);
+    assert.equal(revData.tasks.length, 1);
+    assert.equal(revData.tasks[0].completed, true);
+  } finally {
+    await new Promise((r) => server.close(r));
+    await db.close();
+  }
+});

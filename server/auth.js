@@ -22,9 +22,11 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
-export function createSessionToken() {
+export function createSessionToken({ role = 'manager', employeeId = null } = {}) {
   const exp = Date.now() + SESSION_TTL_MS;
-  const payload = Buffer.from(JSON.stringify({ role: 'manager', exp })).toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({ role, employeeId: employeeId ? Number(employeeId) : null, exp })
+  ).toString('base64url');
   const sig = crypto
     .createHmac('sha256', getSecret())
     .update(payload)
@@ -33,7 +35,7 @@ export function createSessionToken() {
 }
 
 export function verifySessionToken(token) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [payload, sig] = token.split('.');
   const expectedSig = crypto
     .createHmac('sha256', getSecret())
@@ -42,13 +44,20 @@ export function verifySessionToken(token) {
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    return false;
+    return null;
   }
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return data.role === 'manager' && typeof data.exp === 'number' && data.exp > Date.now();
+    if (typeof data.exp !== 'number' || data.exp <= Date.now()) return null;
+    if (data.role === 'manager') {
+      return { role: 'manager', employeeId: null };
+    }
+    if (data.role === 'employee' && Number(data.employeeId) > 0) {
+      return { role: 'employee', employeeId: Number(data.employeeId) };
+    }
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -65,10 +74,16 @@ export function parseCookies(cookieHeader) {
   return cookies;
 }
 
-export function isRequestAuthenticated(req) {
-  if (process.env.DISABLE_AUTH === 'true') return true;
+export function getRequestSession(req) {
+  if (process.env.DISABLE_AUTH === 'true') {
+    return { role: 'manager', employeeId: null };
+  }
   const cookies = parseCookies(req.headers.cookie);
   return verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+}
+
+export function isRequestAuthenticated(req) {
+  return Boolean(getRequestSession(req));
 }
 
 export function setSessionCookie(res, token) {

@@ -32,6 +32,23 @@ function mapEmployee(row) {
     name: row.name,
     department: row.department || '',
     active: Boolean(Number(row.active)),
+    hasCustomPassword: Boolean(row.password_hash),
+    createdAt: row.created_at,
+  };
+}
+
+function mapTask(row) {
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    employeeId: Number(row.employee_id),
+    employeeCode: row.employee_code ?? undefined,
+    employeeName: row.employee_name ?? undefined,
+    taskDate: row.task_date,
+    title: row.title,
+    priority: row.priority || 'Normal',
+    completed: Boolean(Number(row.completed)),
+    completedAt: row.completed_at || null,
     createdAt: row.created_at,
   };
 }
@@ -83,7 +100,7 @@ async function createSqliteAdapter(dbPath) {
     async query(sql, params = []) {
       const q = toSqliteSql(sql, params);
       const stmt = db.prepare(q.sql);
-      if (/^\s*(SELECT|WITH)\b/i.test(q.sql) || /\bRETURNING\b/i.test(q.sql)) {
+      if (/^\s*(SELECT|WITH|PRAGMA)\b/i.test(q.sql) || /\bRETURNING\b/i.test(q.sql)) {
         return stmt.all(...q.params);
       }
       stmt.run(...q.params);
@@ -143,6 +160,7 @@ export async function createDatabase(options = {}) {
       name TEXT NOT NULL,
       department TEXT NOT NULL DEFAULT '',
       active INTEGER NOT NULL DEFAULT 1,
+      password_hash TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -162,11 +180,34 @@ export async function createDatabase(options = {}) {
     CREATE INDEX IF NOT EXISTS idx_daily_logs_date ON daily_logs(log_date);
     CREATE INDEX IF NOT EXISTS idx_daily_logs_emp_date ON daily_logs(employee_id, log_date);
 
+    CREATE TABLE IF NOT EXISTS employee_tasks (
+      id ${idCol},
+      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      task_date TEXT NOT NULL,
+      title TEXT NOT NULL,
+      priority TEXT NOT NULL DEFAULT 'Normal',
+      completed INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_employee_tasks_emp_date ON employee_tasks(employee_id, task_date);
+
     CREATE TABLE IF NOT EXISTS office_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
   `);
+
+  // Safe migration for existing databases missing password_hash
+  if (adapter.kind === 'pg') {
+    await adapter.exec('ALTER TABLE employees ADD COLUMN IF NOT EXISTS password_hash TEXT;');
+  } else {
+    const cols = await adapter.query('PRAGMA table_info(employees)');
+    if (!cols.some((c) => c.name === 'password_hash')) {
+      await adapter.exec('ALTER TABLE employees ADD COLUMN password_hash TEXT;');
+    }
+  }
 
   // Seed default employees only if table is empty
   const existingEmps = await adapter.query('SELECT COUNT(*) AS cnt FROM employees');
@@ -228,18 +269,25 @@ export async function createDatabase(options = {}) {
       return mapEmployee(rows[0]);
     },
 
-    async createEmployee({ employeeCode, name, department }) {
+    async createEmployee({ employeeCode, name, department, password }) {
       const code = String(employeeCode || '').trim().toUpperCase();
       const cleanName = String(name || '').trim();
       const cleanDept = String(department || '').trim();
       if (!code || !cleanName) {
         throw new Error('Employee ID and Employee Name are required.');
       }
+      let pwdHash = null;
+      if (password && String(password).trim()) {
+        if (String(password).length < 4) {
+          throw new Error('Employee passcode must be at least 4 characters.');
+        }
+        pwdHash = hashPassword(password);
+      }
       const now = new Date().toISOString();
       const rows = await adapter.query(
-        `INSERT INTO employees (employee_code, name, department, active, created_at)
-         VALUES ($1, $2, $3, 1, $4) RETURNING *`,
-        [code, cleanName, cleanDept, now]
+        `INSERT INTO employees (employee_code, name, department, active, password_hash, created_at)
+         VALUES ($1, $2, $3, 1, $4, $5) RETURNING *`,
+        [code, cleanName, cleanDept, pwdHash, now]
       );
       return mapEmployee(rows[0]);
     },
@@ -464,6 +512,136 @@ export async function createDatabase(options = {}) {
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
         ['isDefaultPassword', 'false']
       );
+    },
+
+    async verifyEmployeePassword(employeeId, password) {
+      const rows = await adapter.query(
+        'SELECT * FROM employees WHERE id = $1 AND active = 1',
+        [Number(employeeId)]
+      );
+      if (rows.length === 0) return null;
+      const row = rows[0];
+      if (row.password_hash) {
+        if (!verifyPassword(password, row.password_hash)) return null;
+        return { employee: mapEmployee(row), isDefaultPassword: false };
+      }
+      const defaultPass = String(row.employee_code || '').trim().toLowerCase();
+      if (!defaultPass || String(password) !== defaultPass) return null;
+      return { employee: mapEmployee(row), isDefaultPassword: true };
+    },
+
+    async setEmployeePassword(employeeId, newPassword) {
+      const existing = await this.getEmployeeById(Number(employeeId));
+      if (!existing) throw new Error('Employee not found.');
+      if (!newPassword || String(newPassword).length < 4) {
+        throw new Error('Passcode must be at least 4 characters.');
+      }
+      await adapter.query(
+        'UPDATE employees SET password_hash = $1 WHERE id = $2',
+        [hashPassword(newPassword), Number(employeeId)]
+      );
+      return this.getEmployeeById(Number(employeeId));
+    },
+
+    async changeEmployeePassword(employeeId, currentPassword, newPassword) {
+      const verified = await this.verifyEmployeePassword(employeeId, currentPassword);
+      if (!verified) {
+        throw new Error('Current passcode is incorrect.');
+      }
+      return this.setEmployeePassword(employeeId, newPassword);
+    },
+
+    async listTasks({ employeeId, fromDate, toDate, taskDate } = {}) {
+      const clauses = [];
+      const params = [];
+
+      if (employeeId) {
+        params.push(Number(employeeId));
+        clauses.push(`t.employee_id = $${params.length}`);
+      }
+      if (taskDate) {
+        params.push(taskDate);
+        clauses.push(`t.task_date = $${params.length}`);
+      }
+      if (fromDate) {
+        params.push(fromDate);
+        clauses.push(`t.task_date >= $${params.length}`);
+      }
+      if (toDate) {
+        params.push(toDate);
+        clauses.push(`t.task_date <= $${params.length}`);
+      }
+
+      const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+      const rows = await adapter.query(
+        `SELECT t.*, e.employee_code, e.name AS employee_name
+         FROM employee_tasks t
+         JOIN employees e ON e.id = t.employee_id
+         ${whereSql}
+         ORDER BY t.completed ASC, t.task_date DESC, t.id DESC`,
+        params
+      );
+      return rows.map(mapTask);
+    },
+
+    async getTaskById(id) {
+      const rows = await adapter.query('SELECT * FROM employee_tasks WHERE id = $1', [Number(id)]);
+      return mapTask(rows[0]);
+    },
+
+    async createTask({ employeeId, taskDate, title, priority = 'Normal' }) {
+      const cleanTitle = String(title || '').trim();
+      if (!employeeId || !taskDate || !cleanTitle) {
+        throw new Error('Task description and date are required.');
+      }
+      const cleanPriority = priority === 'High' ? 'High' : 'Normal';
+      const now = new Date().toISOString();
+      const rows = await adapter.query(
+        `INSERT INTO employee_tasks (employee_id, task_date, title, priority, completed, created_at)
+         VALUES ($1, $2, $3, $4, 0, $5) RETURNING *`,
+        [Number(employeeId), taskDate, cleanTitle, cleanPriority, now]
+      );
+      return mapTask(rows[0]);
+    },
+
+    async updateTask(id, patch) {
+      const existing = await this.getTaskById(Number(id));
+      if (!existing) return null;
+
+      const nextTitle =
+        patch.title !== undefined ? String(patch.title || '').trim() : existing.title;
+      if (!nextTitle) throw new Error('Task description cannot be empty.');
+
+      const nextPriority =
+        patch.priority !== undefined
+          ? patch.priority === 'High'
+            ? 'High'
+            : 'Normal'
+          : existing.priority;
+      const nextDate = patch.taskDate !== undefined ? patch.taskDate : existing.taskDate;
+      const nextCompleted =
+        patch.completed !== undefined ? Boolean(patch.completed) : existing.completed;
+      const nextCompletedAt =
+        patch.completed !== undefined
+          ? nextCompleted
+            ? new Date().toISOString()
+            : null
+          : existing.completedAt;
+
+      const rows = await adapter.query(
+        `UPDATE employee_tasks
+         SET title = $1, priority = $2, task_date = $3, completed = $4, completed_at = $5
+         WHERE id = $6 RETURNING *`,
+        [nextTitle, nextPriority, nextDate, nextCompleted ? 1 : 0, nextCompletedAt, Number(id)]
+      );
+      return mapTask(rows[0]);
+    },
+
+    async deleteTask(id) {
+      const rows = await adapter.query('DELETE FROM employee_tasks WHERE id = $1 RETURNING id', [
+        Number(id),
+      ]);
+      return rows.length > 0;
     },
   };
 }
